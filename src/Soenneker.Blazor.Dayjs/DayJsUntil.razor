@@ -1,6 +1,5 @@
 @namespace Soenneker.Blazor.Dayjs
 @using System.Globalization
-@using System.Text
 @using System.Threading
 @using Soenneker.Blazor.Dayjs.Utils
 
@@ -105,34 +104,32 @@
         if (!format.Contains('\\'))
             return format.Replace(":", "\\:", StringComparison.Ordinal);
 
-        var builder = new StringBuilder(format.Length + 2);
-        var escaping = false;
-
-        foreach (char ch in format)
+        int extra = 0;
+        for (int i = 0; i < format.Length; i++)
         {
-            if (escaping)
-            {
-                builder.Append(ch);
-                escaping = false;
-                continue;
-            }
-
-            if (ch == '\\')
-            {
-                builder.Append(ch);
-                escaping = true;
-                continue;
-            }
-
-            if (ch == ':')
-            {
-                builder.Append('\\');
-            }
-
-            builder.Append(ch);
+            if (format[i] == '\\')
+                i++;
+            else if (format[i] == ':')
+                extra++;
         }
 
-        return builder.ToString();
+        if (extra == 0)
+            return format;
+
+        return string.Create(checked(format.Length + extra), format, static (destination, source) =>
+        {
+            int index = 0;
+            for (int i = 0; i < source.Length; i++)
+            {
+                char ch = source[i];
+                if (ch == ':')
+                    destination[index++] = '\\';
+
+                destination[index++] = ch;
+                if (ch == '\\' && i + 1 < source.Length)
+                    destination[index++] = source[++i];
+            }
+        });
     }
 
     public override async ValueTask DisposeAsync()
