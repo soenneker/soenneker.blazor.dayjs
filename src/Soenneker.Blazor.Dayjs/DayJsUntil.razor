@@ -20,6 +20,7 @@
     [Parameter] public bool AutomaticUpdate { get; set; } = true;
 
     private string? _value;
+    private string _escapedFormat = "c";
     private CancellationTokenSource? _updateCancellationSource;
     private DayJsSubscriptionKey _subscriptionKey;
     private bool _hasSubscriptionKey;
@@ -30,6 +31,8 @@
 
         if (_hasSubscriptionKey && _subscriptionKey.Equals(key))
             return;
+
+        _escapedFormat = EscapeTimeSpanFormat(Format);
 
         _subscriptionKey = key;
         _hasSubscriptionKey = true;
@@ -83,50 +86,24 @@
 
     private string FormatRemaining()
     {
-        DateTimeOffset now = GetNow();
-        TimeSpan remaining = Value - now;
+        // DateTimeOffset subtraction compares UTC instants regardless of the display zone.
+        TimeSpan remaining = Value - DateTimeOffset.UtcNow;
 
         if (ClampToZero && remaining < TimeSpan.Zero)
             remaining = TimeSpan.Zero;
 
-        string format = EscapeTimeSpanFormat(Format);
-        return remaining.ToString(format, CultureInfo.InvariantCulture);
-    }
-
-    private DateTimeOffset GetNow()
-    {
-        if (string.IsNullOrWhiteSpace(Timezone))
-            return DateTimeOffset.Now;
-
-        if (TryResolveTimeZone(Timezone, out TimeZoneInfo? zone))
-            return TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone!);
-
-        return DateTimeOffset.Now;
-    }
-
-    private static bool TryResolveTimeZone(string timezone, out TimeZoneInfo? zone)
-    {
-        try
-        {
-            zone = TimeZoneInfo.FindSystemTimeZoneById(timezone);
-            return true;
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            zone = null;
-            return false;
-        }
-        catch (InvalidTimeZoneException)
-        {
-            zone = null;
-            return false;
-        }
+        return remaining.ToString(_escapedFormat, CultureInfo.InvariantCulture);
     }
 
     private static string EscapeTimeSpanFormat(string format)
     {
         if (string.IsNullOrWhiteSpace(format))
             return "c";
+
+        if (!format.Contains(':'))
+            return format;
+        if (!format.Contains('\\'))
+            return format.Replace(":", "\\:", StringComparison.Ordinal);
 
         var builder = new StringBuilder(format.Length + 2);
         var escaping = false;
